@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AxtarGet - Uzbek Voice Assistant</title>
+    
+    <!-- Three.js kitabxanasi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        /* CSS Dəyişənləri */
+        :root {
+            --neon-blue: #00f2ff;
+            --deep-space: #010103;
+            --glow-gold: #ffdd00;
+            --accent-pink: #ff006e;
+        }
+
+        /* Əsas Body Stili */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--deep-space);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+        }
+
+        /* 3D Canvas Konteyneri */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* İstifadəçi İnterfeys Paneli */
+        .ui-panel {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 600px;
+            padding: 0 20px;
+            pointer-events: none;
+        }
+
+        /* Input Qrupu */
+        .input-group {
+            display: flex;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(15px);
+            border: 2px solid rgba(0, 242, 255, 0.3);
+            border-radius: 50px;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0, 242, 255, 0.1);
+            transition: all 0.3s ease;
+            pointer-events: auto;
+        }
+
+        .input-group:focus-within {
+            border-color: var(--neon-blue);
+            box-shadow: 0 0 40px rgba(0, 242, 255, 0.25);
+        }
+
+        /* Input Sahəsi */
+        input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 15px 25px;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+            letter-spacing: 1px;
+        }
+
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        /* Düymə */
+        .btn {
+            background: var(--neon-blue);
+            color: black;
+            border: none;
+            padding: 12px 30px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.3s ease;
+            font-size: 0.85rem;
+            border-radius: 50px;
+            margin: 0 5px;
+            pointer-events: auto;
+        }
+
+        .btn:hover {
+            background: white;
+            box-shadow: 0 0 20px white;
+            transform: scale(1.05);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-mic {
+            background: var(--accent-pink);
+            width: 60px;
+            height: 60px;
+            padding: 0;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .btn-mic.active {
+            background: var(--glow-gold);
+            box-shadow: 0 0 30px var(--glow-gold);
+        }
+
+        /* Yükləmə Ekranı */
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: var(--neon-blue);
+            letter-spacing: 5px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            transition: opacity 0.5s ease;
+        }
+
+        /* Gizli Text Canvas */
+        #text-canvas {
+            display: none;
+        }
+
+        /* Footer Text */
+        .footer-text {
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+            pointer-events: auto;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        /* Output Panel */
+        .output-panel {
+            position: absolute;
+            top: 40px;
+            left: 40px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid var(--neon-blue);
+            border-radius: 15px;
+            padding: 20px;
+            max-width: 400px;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 10;
+            color: var(--neon-blue);
+            font-size: 0.9rem;
+            line-height: 1.6;
+            backdrop-filter: blur(10px);
+        }
+
+        .output-panel h3 {
+            color: var(--glow-gold);
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+
+        .output-text {
+            color: rgba(255, 255, 255, 0.9);
+            margin: 8px 0;
+            padding: 8px;
+            background: rgba(0, 242, 255, 0.05);
+            border-left: 3px solid var(--neon-blue);
+            border-radius: 3px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 10px;
+            background: rgba(0, 242, 255, 0.1);
+            border-radius: 8px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--glow-gold);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        /* Scrollbar */
+        .output-panel::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .output-panel::-webkit-scrollbar-track {
+            background: rgba(0, 242, 255, 0.1);
+        }
+
+        .output-panel::-webkit-scrollbar-thumb {
+            background: var(--neon-blue);
+            border-radius: 4px;
+        }
+
+        .output-panel::-webkit-scrollbar-thumb:hover {
+            background: var(--glow-gold);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Yükləmə Ekranı -->
+    <div id="loading-screen">🎙️ SİSTEM HAZIRLANIR...</div>
+
+    <!-- Output Panel -->
+    <div class="output-panel">
+        <h3>🤖 Assistent Status</h3>
+        <div class="status">
+            <div class="status-dot"></div>
+            <span id="status-text">Hazır...</span>
+        </div>
+        <div id="output-messages"></div>
+    </div>
+
+    <!-- İstifadəçi İnterfeysi -->
+    <div class="ui-panel">
+        <div class="button-group">
+            <button class="btn btn-mic" id="mic-btn" title="Mikrofonni bosing">🎙️</button>
+            <button class="btn" id="text-mode-btn">YOZIB YUBORING</button>
+        </div>
+        
+        <div class="input-group" id="input-group" style="display: none;">
+            <input type="text" id="text-input" placeholder="Salomlashmoq..." maxlength="50" autocomplete="off">
+            <button class="btn" id="send-btn">YUBOR</button>
+        </div>
+
+        <div class="footer-text">🎯 AxtarGet Ovozli Assistent © 2024 | Uzbek AI</div>
+    </div>
+
+    <!-- Gizli Canvas (mətn render üçün) -->
+    <canvas id="text-canvas"></canvas>
+
+    <!-- 3D Canvas Konteyneri -->
+    <div id="canvas-container"></div>
+
+    <script>
+        // ==================== UZBEK TILIDAGI JAVOBLAR ====================
+        const uzbekResponses = {
+            greeting: [
+                "Assalomu alaikum! Men sizning ovozli yordamchingiz AxtarGet.",
+                "Salom! Nima qilishimni xohlaysiz?",
+                "Marhaba! Men sizga yordam berish uchun tayyor",
+            ],
+            time: "Hozir vaqti: {TIME}",
+            date: "Bugun sana: {DATE}",
+            help: "Men quyidagilarni bajarish mumkin:\n- Vaqtni aytish\n- Musiqa ijro etish\n- Siz uchun Wikipedia qidirish\n- Ob-hava ma'lumoti\n- Hisoblash",
+            notUnderstand: "Kechirasiz, men buni tushunmadim. Yana urinib ko'ring.",
+            listening: "Eshitib olmoqchiman...",
+            processing: "Qayta ishlash...",
+            error: "Xato yuz berdi. Yana urinib ko'ring.",
+        };
+
+        // ==================== DOM ELEMENTLAR ====================
+        const micBtn = document.getElementById('mic-btn');
+        const textModeBtn = document.getElementById('text-mode-btn');
+        const textInput = document.getElementById('text-input');
+        const sendBtn = document.getElementById('send-btn');
+        const inputGroup = document.getElementById('input-group');
+        const loadingScreen = document.getElementById('loading-screen');
+        const textCanvas = document.getElementById('text-canvas');
+        const tCtx = textCanvas.getContext('2d');
+        const outputMessages = document.getElementById('output-messages');
+        const statusText = document.getElementById('status-text');
+
+        // ==================== THREE.JS QURULUMU ====================
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: true,
+            powerPreference: "high-performance"
+        });
+
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // ==================== PARTIKÜL SİSTEMİ ====================
+        const particleCount = 45000;
+        const positions = new Float32Array(particleCount * 3);
+        const targetPositions = new Float32Array(particleCount * 3);
+        const velocities = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+
+        const geometry = new THREE.BufferGeometry();
+        let isTextMode = false;
+        let mouse = new THREE.Vector3(-1000, -1000, 0);
+
+        const baseColor = new THREE.Color(0x00f2ff);
+        const goldColor = new THREE.Color(0xffdd00);
+
+        // ==================== SFERA YARATMAQ ====================
+        function createSphere() {
+            isTextMode = false;
+            const radius = 30;
+
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                const u = Math.random();
+                const v = Math.random();
+                const theta = 2 * Math.PI * u;
+                const phi = Math.acos(2 * v - 1);
+
+                targetPositions[i3] = radius * Math.sin(phi) * Math.cos(theta);
+                targetPositions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                targetPositions[i3 + 2] = radius * Math.cos(phi);
+            }
+        }
+
+        // ==================== MƏTN ƏVƏZ ETMƏ ====================
+        function textToPoints(text) {
+            isTextMode = true;
+            const size = 150;
+
+            textCanvas.width = size * 8;
+            textCanvas.height = size;
+
+            tCtx.fillStyle = 'white';
+            tCtx.font = `bold 70px Arial`;
+            tCtx.textAlign = 'center';
+            tCtx.textBaseline = 'middle';
+            tCtx.clearRect(0, 0, textCanvas.width, textCanvas.height);
+            tCtx.fillText(text, textCanvas.width / 2, textCanvas.height / 2);
+
+            const imageData = tCtx.getImageData(0, 0, textCanvas.width, textCanvas.height);
+            const pixels = imageData.data;
+            const points = [];
+
+            for (let y = 0; y < textCanvas.height; y += 1) {
+                for (let x = 0; x < textCanvas.width; x += 1) {
+                    const alpha = pixels[(y * textCanvas.width + x) * 4 + 3];
+
+                    if (alpha > 128) {
+                        points.push({
+                            x: (x - textCanvas.width / 2) * 0.6,
+                            y: (textCanvas.height / 2 - y) * 0.6
+                        });
+                    }
+                }
+            }
+
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                const p = points[i % points.length];
+                const noise = 0.5;
+
+                targetPositions[i3] = p.x + (Math.random() - 0.5) * noise;
+                targetPositions[i3 + 1] = p.y + (Math.random() - 0.5) * noise;
+                targetPositions[i3 + 2] = (Math.random() - 0.5) * noise;
+            }
+        }
+
+        // ==================== HİSSƏCİKLƏRİ İNİSİALİZASİYA ====================
+        for (let i = 0; i < particleCount; i++) {
+            const i3 = i * 3;
+
+            positions[i3] = (Math.random() - 0.5) * 800;
+            positions[i3 + 1] = (Math.random() - 0.5) * 800;
+            positions[i3 + 2] = (Math.random() - 0.5) * 800;
+
+            colors[i3] = baseColor.r;
+            colors[i3 + 1] = baseColor.g;
+            colors[i3 + 2] = baseColor.b;
+        }
+
+        createSphere();
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.15,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+
+        const pointsObj = new THREE.Points(geometry, material);
+        scene.add(pointsObj);
+        camera.position.z = 100;
+
+        // ==================== MOUSE HƏRƏKƏTİ ====================
+        window.addEventListener('mousemove', (e) => {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            const vector = new THREE.Vector3(x, y, 0.5);
+            vector.unproject(camera);
+            const dir = vector.sub(camera.position).normalize();
+            const distance = -camera.position.z / dir.z;
+            mouse = camera.position.clone().add(dir.multiplyScalar(distance));
+        });
+
+        // ==================== ANİMASİYA ====================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const posAttr = geometry.attributes.position;
+            const colAttr = geometry.attributes.color;
+
+            const mouseInfluenceRadius = isTextMode ? 15 : 25;
+            const lerpSpeed = 0.04;
+            const friction = 0.88;
+
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+
+                let tx = targetPositions[i3];
+                let ty = targetPositions[i3 + 1];
+                let tz = targetPositions[i3 + 2];
+
+                if (!isTextMode) {
+                    const angle = pointsObj.rotation.y;
+                    const cos = Math.cos(angle);
+                    const sin = Math.sin(angle);
+                    const rx = tx * cos + tz * sin;
+                    const rz = -tx * sin + tz * cos;
+                    tx = rx;
+                    tz = rz;
+                }
+
+                const dx = posAttr.array[i3] - mouse.x;
+                const dy = posAttr.array[i3 + 1] - mouse.y;
+                const dz = posAttr.array[i3 + 2] - mouse.z;
+                const distSq = dx * dx + dy * dy + dz * dz;
+                const dist = Math.sqrt(distSq);
+
+                if (dist < mouseInfluenceRadius) {
+                    const force = (mouseInfluenceRadius - dist) / mouseInfluenceRadius;
+
+                    velocities[i3] += (dx / dist) * force * 1.2;
+                    velocities[i3 + 1] += (dy / dist) * force * 1.2;
+                    velocities[i3 + 2] += (dz / dist) * force * 1.2;
+
+                    colAttr.array[i3] += (goldColor.r - colAttr.array[i3]) * 0.15;
+                    colAttr.array[i3 + 1] += (goldColor.g - colAttr.array[i3 + 1]) * 0.15;
+                    colAttr.array[i3 + 2] += (goldColor.b - colAttr.array[i3 + 2]) * 0.15;
+                } else {
+                    colAttr.array[i3] += (baseColor.r - colAttr.array[i3]) * 0.05;
+                    colAttr.array[i3 + 1] += (baseColor.g - colAttr.array[i3 + 1]) * 0.05;
+                    colAttr.array[i3 + 2] += (baseColor.b - colAttr.array[i3 + 2]) * 0.05;
+                }
+
+                velocities[i3] *= friction;
+                velocities[i3 + 1] *= friction;
+                velocities[i3 + 2] *= friction;
+
+                posAttr.array[i3] += velocities[i3];
+                posAttr.array[i3 + 1] += velocities[i3 + 1];
+                posAttr.array[i3 + 2] += velocities[i3 + 2];
+
+                posAttr.array[i3] += (tx - posAttr.array[i3]) * lerpSpeed;
+                posAttr.array[i3 + 1] += (ty - posAttr.array[i3 + 1]) * lerpSpeed;
+                posAttr.array[i3 + 2] += (tz - posAttr.array[i3 + 2]) * lerpSpeed;
+            }
+
+            posAttr.needsUpdate = true;
+            colAttr.needsUpdate = true;
+
+            if (!isTextMode) {
+                pointsObj.rotation.y += 0.003;
+            } else {
+                pointsObj.rotation.y *= 0.95;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ==================== SPEECH RECOGNITION ====================
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        let isListening = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'uz-UZ';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            recognition.onstart = () => {
+                isListening = true;
+                micBtn.classList.add('active');
+                statusText.textContent = 'Eshitib olmoqchiman...';
+                addMessage('🎤 Siz gaplashmoqchisiz...', 'listening');
+            };
+
+            recognition.onresult = (event) => {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    transcript += event.results[i][0].transcript;
+                }
+
+                if (transcript) {
+                    processCommand(transcript);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                statusText.textContent = 'Xato: ' + event.error;
+                addMessage('❌ Xato: ' + event.error, 'error');
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                micBtn.classList.remove('active');
+                statusText.textContent = 'Hazır...';
+            };
+        }
+
+        // ==================== TEXT-TO-SPEECH ====================
+        function speak(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'uz-UZ';
+            utterance.rate = 0.9;
+            utterance.pitch = 1;
+            speechSynthesis.cancel();
+            speechSynthesis.speak(utterance);
+        }
+
+        // ==================== BUYRUQ QAYTA ISHLASH ====================
+        function processCommand(command) {
+            const cmd = command.toLowerCase().trim();
+            addMessage('📝 Sizning buyrug\'i: ' + command, 'user');
+
+            statusText.textContent = 'Qayta ishlash...';
+            textToPoints(command.substring(0, 10));
+
+            if (cmd.includes('salom') || cmd.includes('assalomu') || cmd.includes('hi') || cmd.includes('hello')) {
+                const response = uzbekResponses.greeting[Math.floor(Math.random() * uzbekResponses.greeting.length)];
+                respondWithText(response);
+            }
+            else if (cmd.includes('vaqt') || cmd.includes('soat') || cmd.includes('time')) {
+                const time = new Date().toLocaleTimeString('uz-UZ');
+                const response = uzbekResponses.time.replace('{TIME}', time);
+                respondWithText(response);
+            }
+            else if (cmd.includes('sana') || cmd.includes('bugun') || cmd.includes('date')) {
+                const date = new Date().toLocaleDateString('uz-UZ');
+                const response = uzbekResponses.date.replace('{DATE}', date);
+                respondWithText(response);
+            }
+            else if (cmd.includes('yordam') || cmd.includes('help') || cmd.includes('nima qila')) {
+                respondWithText(uzbekResponses.help);
+            }
+            else if (cmd.includes('musiqa') || cmd.includes('qo\'shiq') || cmd.includes('music') || cmd.includes('song')) {
+                const response = 'Musiqa ijro etilmoqda! 🎵';
+                respondWithText(response);
+                playRandomMusic();
+            }
+            else if (cmd.includes('wikipedia') || cmd.includes('qidirish') || cmd.includes('search')) {
+                const searchTerm = cmd.replace(/wikipedia|qidirish|search/g, '').trim();
+                if (searchTerm) {
+                    const response = `"${searchTerm}" uchun Wikipediyada qidiruvchi...`;
+                    respondWithText(response);
+                    searchWikipedia(searchTerm);
+                } else {
+                    respondWithText('Iltimos, qidirish so\'zini ayting.');
+                }
+            }
+            else if (cmd.includes('ob-hava') || cmd.includes('hava') || cmd.includes('weather')) {
+                respondWithText('Ob-hava ma\'lumoti olinmoqda... 🌤️');
+            }
+            else if (cmd.includes('hisoblash') || cmd.includes('qo\'shish') || cmd.includes('calculate')) {
+                const response = 'Hisoblash uchun raqamlarni ayting.';
+                respondWithText(response);
+            }
+            else {
+                respondWithText(uzbekResponses.notUnderstand);
+            }
+        }
+
+        // ==================== JAVOB BERISH ====================
+        function respondWithText(text) {
+            addMessage('🤖 Assistent: ' + text, 'response');
+            speak(text);
+        }
+
+        function addMessage(text, type) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'output-text';
+            msgDiv.textContent = text;
+            msgDiv.style.color = type === 'user' ? '#ffdd00' : type === 'listening' ? '#00f2ff' : '#fff';
+            outputMessages.appendChild(msgDiv);
+            outputMessages.scrollTop = outputMessages.scrollHeight;
+
+            // Maksimal 10 ta xabar saqlash
+            while (outputMessages.children.length > 10) {
+                outputMessages.removeChild(outputMessages.firstChild);
+            }
+        }
+
+        // ==================== MUSIQA IJRO ETISH ====================
+        function playRandomMusic() {
+            const songs = [
+                'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+                'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
+            ];
+            const audio = new Audio(songs[Math.floor(Math.random() * songs.length)]);
+            audio.play().catch(() => {
+                addMessage('🎵 Musiqa ijro etilishi mumkin emas.', 'error');
+            });
+        }
+
+        // ==================== WIKIPEDIA QIDIRISH ====================
+        function searchWikipedia(query) {
+            const url = `https://uz.wikipedia.org/w/api.php?action=query&list=search&srsearch=${query}&format=json&origin=*`;
+            fetch(url)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.query.search.length > 0) {
+                        const result = data.query.search[0];
+                        const summary = result.snippet.replace(/<[^>]+>/g, '');
+                        addMessage('📖 Topildi: ' + summary.substring(0, 150) + '...', 'response');
+                        speak(summary.substring(0, 100));
+                    } else {
+                        addMessage('❌ Hech qanday natija topilmadi.', 'error');
+                    }
+                })
+                .catch(err => {
+                    addMessage('❌ Qidirish xatosi: ' + err.message, 'error');
+                });
+        }
+
+        // ==================== EVENT LISTENERLAR ====================
+        micBtn.addEventListener('click', () => {
+            if (recognition) {
+                if (isListening) {
+                    recognition.abort();
+                } else {
+                    recognition.start();
+                }
+            }
+        });
+
+        textModeBtn.addEventListener('click', () => {
+            inputGroup.style.display = inputGroup.style.display === 'none' ? 'flex' : 'none';
+            if (inputGroup.style.display === 'flex') {
+                textInput.focus();
+            }
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const text = textInput.value.trim();
+            if (text) {
+                processCommand(text);
+                textInput.value = '';
+            }
+        });
+
+        textInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        // ==================== PƏNCƏRƏ ÖLÇÜLÜYÜ ====================
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==================== TOUCH EVENTS ====================
+        window.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) {
+                const touch = e.touches[0];
+                const rect = renderer.domElement.getBoundingClientRect();
+
+                const x = ((touch.clientX - rect.left) / rect.width) * 2 - 1;
+                const y = -((touch.clientY - rect.top) / rect.height) * 2 + 1;
+
+                const vector = new THREE.Vector3(x, y, 0.5);
+                vector.unproject(camera);
+                const dir = vector.sub(camera.position).normalize();
+                const distance = -camera.position.z / dir.z;
+                mouse = camera.position.clone().add(dir.multiplyScalar(distance));
+            }
+        }, { passive: false });
+
+        // ==================== BAŞLANGIÇ ====================
+        window.addEventListener('load', () => {
+            loadingScreen.style.opacity = '0';
+            setTimeout(() => {
+                loadingScreen.style.display = 'none';
+            }, 500);
+
+            statusText.textContent = 'Hozir!';
+            addMessage('👋 Assalomu alaikum! Salomlashmoq yoki buyrug\'ingizni aytib bering.', 'response');
+
+            animate();
+        });
+    </script>
+</body>
+</html>
